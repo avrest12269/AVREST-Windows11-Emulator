@@ -15,21 +15,91 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 21
+      - name: Set up JDK 21 (for Robolectric API 36 tests)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
+
+      - name: Record JDK 21 path
+        shell: bash
+        run: echo "JAVA_21_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+
+      - name: Set up JDK 17 (default for Android SDK & APK build)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
           cache: gradle
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Verify active Java version
+        shell: bash
+        run: java -version
 
-      - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
-
-      - name: Verify QEMU ARM64 Native Libraries & EDK2 UEFI Firmware
+      - name: Configure preinstalled Android SDK (avoid cmdline-tools downgrade)
+        shell: bash
         run: |
+          set -euo pipefail
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_ROOT" ]; then
+            echo "::error::Android SDK directory not found at $SDK_ROOT"
+            exit 1
+          fi
+
+          # Prefer preinstalled cmdline-tools/latest (e.g. v20.0 on ubuntu-latest)
+          # instead of android-actions/setup-android@v3, which rejects v20.0 and
+          # downloads older command-line tools 12266719 (v16.0).
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            CMDLINE_BIN="$SDK_ROOT/cmdline-tools/latest/bin"
+          else
+            FOUND_SDKM="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 2 -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+            if [ -n "$FOUND_SDKM" ]; then
+              CMDLINE_BIN="$(dirname "$FOUND_SDKM")"
+            else
+              echo "::error::No preinstalled sdkmanager found under $SDK_ROOT/cmdline-tools"
+              exit 1
+            fi
+          fi
+
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$CMDLINE_BIN" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+
+          echo "Using preinstalled Android SDK: $SDK_ROOT"
+          echo "Using sdkmanager: $CMDLINE_BIN/sdkmanager"
+          "$CMDLINE_BIN/sdkmanager" --sdk_root="$SDK_ROOT" --version
+
+      - name: Accept Android SDK licenses & install required packages
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$SDK_ROOT/licenses"
+
+          # Disable pipefail so SIGPIPE from `yes` after sdkmanager finishes never fails the step.
+          set +o pipefail
+          yes | sdkmanager --sdk_root="$SDK_ROOT" --licenses > /dev/null
+          set -o pipefail
+
+          # Install exact packages required by app/build.gradle.kts (compileSdk release 37.0 / targetSdk 37).
+          if ! sdkmanager --sdk_root="$SDK_ROOT" "platform-tools" "build-tools;37.0.0" "platforms;android-37.0"; then
+            echo "platforms;android-37.0 or build-tools;37.0.0 unavailable; inspecting SDK index..."
+            sdkmanager --sdk_root="$SDK_ROOT" --list | grep -E "platforms;android-37|build-tools;37|build-tools;36" || true
+            sdkmanager --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-37"
+          fi
+
+          echo "Installed SDK platforms:"
+          ls -1 "$SDK_ROOT/platforms"
+          echo "Installed build-tools:"
+          ls -1 "$SDK_ROOT/build-tools"
+
+      - name: Verify QEMU ARM64 native libraries & EDK2 UEFI firmware
+        shell: bash
+        run: |
+          set -euo pipefail
           if [ ! -f app/src/main/jniLibs/arm64-v8a/libqemu-system-aarch64.so ] || \
              [ ! -f app/src/main/assets/firmware/edk2-aarch64-code.fdgz ] || \
              [ ! -f app/src/main/assets/firmware/edk2-arm-vars.fdgz ]; then
@@ -54,7 +124,9 @@ jobs:
           fi
 
       - name: Ensure debug signing keystore exists
+        shell: bash
         run: |
+          set -euo pipefail
           if [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ]; then
               base64 -d debug.keystore.base64 > debug.keystore
@@ -66,19 +138,30 @@ jobs:
             fi
           fi
 
-      - name: Make gradlew executable
-        run: chmod +x gradlew
+      - name: Make gradlew executable and verify wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ls -la gradlew gradle/wrapper/gradle-wrapper.properties gradle/wrapper/gradle-wrapper.jar
 
-      - name: Run Unit & Robolectric Tests
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+      - name: Build Debug APK (JDK 17)
+        shell: bash
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Run Unit & Robolectric Tests (JDK 21 for Robolectric SDK 36)
+        shell: bash
+        env:
+          JAVA_HOME: ${{ env.JAVA_21_HOME }}
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
 
-      - name: Verify APK Output
-        run: ls -lh app/build/outputs/apk/debug/*.apk
+      - name: Verify APK output
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -lh app/build/outputs/apk/debug/*.apk
 
-      - name: Upload Debug APK Artifact
+      - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: AVREST-Windows11-Emulator-APK

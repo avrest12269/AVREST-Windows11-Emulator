@@ -26,7 +26,7 @@ All ARM64 native binaries and EDK2 UEFI firmware images are already verified and
 
 1. Sync this repository to GitHub (using Google AI Studio's **Sync to GitHub** button or `git push`).
 2. Push to `main` / `master`, or open **Actions → Build AVREST Windows 11 Emulator APK → Run workflow** manually.
-3. The workflow (`.github/workflows/android.yml`) uses **Temurin JDK 21**, verifies all QEMU ARM64 & UEFI assets, restores `debug.keystore` from `debug.keystore.base64`, runs `:app:testDebugUnitTest`, and runs `assembleDebug`.
+3. The workflow (`.github/workflows/android.yml`) uses **Temurin JDK 17** for the Android SDK and APK build (with JDK 21 only for Robolectric API 36 tests), uses the runner's preinstalled Android SDK without downgrading `sdkmanager`, verifies all QEMU ARM64 & UEFI assets, restores `debug.keystore` from `debug.keystore.base64`, runs `assembleDebug`, and runs `:app:testDebugUnitTest`.
 4. Download the compiled APK artifact named **`AVREST-Windows11-Emulator-APK`**.
 
 ## Install the APK on Your Android Phone
