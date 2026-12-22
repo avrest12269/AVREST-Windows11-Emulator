@@ -1,0 +1,6 @@
+{
+  "name": "AVREST Windows 11 Emulator",
+  "description": "ARM64 QEMU virtual machine manager, Windows 11 Fluent-inspired console, storage diagnostics, and AI VM configuration assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

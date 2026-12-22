@@ -1,0 +1,87 @@
+name: Build AVREST Windows 11 Emulator APK
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
+
+      - name: Verify QEMU ARM64 Native Libraries & EDK2 UEFI Firmware
+        run: |
+          if [ ! -f app/src/main/jniLibs/arm64-v8a/libqemu-system-aarch64.so ] || \
+             [ ! -f app/src/main/assets/firmware/edk2-aarch64-code.fdgz ] || \
+             [ ! -f app/src/main/assets/firmware/edk2-arm-vars.fdgz ]; then
+            echo "Fetching and verifying Android ARM64 QEMU 11.1.4 + EDK2 UEFI firmware..."
+            python3 scripts/fetch_qemu_arm64.py
+          else
+            SO_COUNT=$(ls -1 app/src/main/jniLibs/arm64-v8a/*.so | wc -l)
+            echo "Bundled ARM64 QEMU native closure verified: $SO_COUNT .so files."
+            ls -lh app/src/main/jniLibs/arm64-v8a/libqemu-system-aarch64.so
+            ls -lh app/src/main/assets/firmware/edk2-aarch64-code.fdgz \
+                   app/src/main/assets/firmware/edk2-arm-vars.fdgz \
+                   app/src/main/assets/firmware/efi-virtio.rom
+          fi
+          test -f app/src/main/jniLibs/arm64-v8a/libqemu-system-aarch64.so
+          test -f app/src/main/assets/firmware/edk2-aarch64-code.fdgz
+          test -f app/src/main/assets/firmware/edk2-arm-vars.fdgz
+          test -f app/src/main/assets/firmware/efi-virtio.rom
+          if [ -f app/src/main/jniLibs/arm64-v8a/libswtpm.so ]; then
+            echo "Bundled swtpm TPM 2.0 binary verified."
+          else
+            echo "::notice::Optional libswtpm.so not bundled — Windows 11 Setup can use Shift+F10 LabConfig bypass or add swtpm later."
+          fi
+
+      - name: Ensure debug signing keystore exists
+        run: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -v -keystore debug.keystore \
+                -storepass android -alias androiddebugkey -keypass android \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Run Unit & Robolectric Tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Verify APK Output
+        run: ls -lh app/build/outputs/apk/debug/*.apk
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AVREST-Windows11-Emulator-APK
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30

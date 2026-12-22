@@ -1,0 +1,40 @@
+{
+  "source": "https://packages.termux.dev/apt/termux-main/",
+  "qemu_package": "qemu-system-aarch64-headless 1:11.1.4",
+  "firmware_package": "qemu-common 1:11.1.4",
+  "abi": "arm64-v8a",
+  "android_min_api": 24,
+  "page_alignment_bytes": 16384,
+  "total_so_files": 75,
+  "total_raw_bytes": 70553336,
+  "edk2_code_sha256": "47765fe344818cbc464b1c14ae658fb4b854f5c2ceffa982411731eb4865594d",
+  "edk2_vars_sha256": "b3b855c5a80310168051164986855692d1bdb06e67619856177965cd87c6774f",
+  "qemu_binary_sha256": "5a3668cbd6ff8d18861c666a42840f981fbea3f89d96423e75794336b173e3a3",
+  "renames_applied": {
+    "libbz2.so.1.0": "libbz2.so",
+    "libcrypto.so.4": "libcrypto4.so",
+    "libdw.so.1": "libdw.so",
+    "libelf.so.1": "libelf.so",
+    "libgio-2.0.so.0": "libgio-2.0.so",
+    "libglib-2.0.so.0": "libglib-2.0.so",
+    "libgmodule-2.0.so.0": "libgmodule-2.0.so",
+    "libgobject-2.0.so.0": "libgobject-2.0.so",
+    "libhogweed.so.6": "libhogweed.so",
+    "libjack.so.0": "libjack.so",
+    "libjpeg.so.8": "libjpeg.so",
+    "liblzma.so.5": "liblzma.so",
+    "libncursesw.so.6": "libncursesw.so",
+    "libnettle.so.8": "libnettle.so",
+    "libssl.so.4": "libssl4.so",
+    "libz.so.1": "libz1.so",
+    "libzstd.so.1": "libzstd.so"
+  },
+  "swtpm_package": "swtpm 0.10.2-1",
+  "swtpm_deps": {
+    "swtpm": "0.10.2-1",
+    "libtpms": "0.10.3-1",
+    "json-glib": "1.10.8",
+    "libseccomp": "2.6.2"
+  },
+  "swtpm_binary_sha256": "c5a1bdcf7bb9df1dc47b4d47c943973b4a442d39ab7ede2f27476ebf766378b7"
+}
